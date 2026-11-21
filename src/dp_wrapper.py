@@ -50,8 +50,9 @@ def attach_dp(
     # Make model DP-compatible FIRST
     model = make_dp_compatible(model)
 
-    # Recreate optimizer with fixed model's parameters
-    optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
+    # Rebuild the caller's optimizer (same class + hyperparams) on the fixed model's params;
+    # previously this was hard-coded Adam(lr=1e-3), silently replacing SGD/AdamW.
+    optimizer = type(optimizer)(model.parameters(), **optimizer.defaults)
 
     # Attach PrivacyEngine
     privacy_engine = PrivacyEngine()

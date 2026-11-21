@@ -103,15 +103,36 @@ def iid_split(X, y, num_clients=NUM_CLIENTS):
 # ─────────────────────────────────────────────────────────────────────────────
 # 3. NON-IID SPLIT — Dirichlet distribution
 # ─────────────────────────────────────────────────────────────────────────────
-def noniid_split(X, y, num_clients=NUM_CLIENTS, alpha=0.5):
+def noniid_split(X, y, num_clients=NUM_CLIENTS, alpha=0.5, min_size=64, max_tries=1000):
     """
     Split data across clients using Dirichlet distribution.
-    
+
     alpha=1.0 → slightly uneven (close to IID)
     alpha=0.5 → moderately uneven
     alpha=0.1 → extremely uneven (worst case Non-IID)
+
+    Re-draws until every client has >= min_size samples, so partitions stay
+    disjoint (the old fallback padded empty clients with overlapping samples).
     """
     print(f"[4/5] Non-IID split (α={alpha}) into {num_clients} clients...")
+    for _ in range(max_tries):
+        client_indices = _dirichlet_draw(y, num_clients, alpha)
+        if min(len(idx) for idx in client_indices) >= min_size:
+            break
+    else:
+        raise RuntimeError(f"No split with min_size={min_size} after {max_tries} tries; lower min_size or raise alpha")
+
+    all_idx = np.concatenate(client_indices)
+    assert len(all_idx) == len(X) and len(np.unique(all_idx)) == len(X), "partition must be disjoint and complete"
+
+    clients = [(X[idx], y[idx]) for idx in client_indices]
+    sizes = [len(c[0]) for c in clients]
+    print(f"      Client sizes — min: {min(sizes)} | "
+          f"max: {max(sizes)} | avg: {int(np.mean(sizes))}")
+    return clients
+
+
+def _dirichlet_draw(y, num_clients, alpha):
     num_classes = len(np.unique(y))
     client_indices = [[] for _ in range(num_clients)]
 
@@ -135,17 +156,7 @@ def noniid_split(X, y, num_clients=NUM_CLIENTS, alpha=0.5):
             client_indices[client_id].extend(class_idx[start:start + count])
             start += count
 
-    clients = []
-    for idx in client_indices:
-        idx = np.array(idx)
-        if len(idx) == 0:
-            idx = np.random.choice(len(X), 10, replace=False)
-        clients.append((X[idx], y[idx]))
-
-    sizes = [len(c[0]) for c in clients]
-    print(f"      Client sizes — min: {min(sizes)} | "
-          f"max: {max(sizes)} | avg: {int(np.mean(sizes))}")
-    return clients
+    return [np.array(idx, dtype=int) for idx in client_indices]
 
 
 # ─────────────────────────────────────────────────────────────────────────────
