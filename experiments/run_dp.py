@@ -48,7 +48,7 @@ BETA1, BETA2, TAU = 0.9, 0.99, 1e-3
 DELTA             = 1e-5
 MAX_GRAD_NORM     = 1.0
 
-EPSILON_VALUES    = ["inf",10,1]
+EPSILON_VALUES    = ["inf", 10, 1, 0.5, 0.1]
 ALGORITHMS        = ["FedAvg", "FedProx", "FedOpt", "FedNova"]
 
 DEVICE = torch.device("cpu")
