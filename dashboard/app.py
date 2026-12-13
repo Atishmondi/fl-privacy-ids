@@ -366,6 +366,11 @@ def page_eda(data):
 # PAGE 3 — Baseline
 # ─────────────────────────────────────────────
 
+def late_mean(sub):
+    """Mean accuracy over the last 10 checkpoints; the best round is picked on the test set."""
+    return sub.sort_values("round")["accuracy"].tail(10).mean()
+
+
 def page_baseline(data):
     st.markdown("## Baseline Results")
     st.markdown("IID data distribution — 20 clients, 150 communication rounds.")
@@ -374,18 +379,13 @@ def page_baseline(data):
 
     df = data["baseline"]
 
-    # Top-level metrics from summary
-    summary = sorted(data["baseline_json"], key=lambda x: -x["best_accuracy"])
-    fed = [s for s in summary if s.get("type") == "federated"]
-
     cols = st.columns(4)
-    for i, s in enumerate(fed):
-        cols[i].metric(
-            s["algorithm"],
-            f"{s['best_accuracy']:.2f}%",
-            delta=f"Round {s['best_round']}",
-            delta_color="off",
-        )
+    for col, algo in zip(cols, ALGO_ORDER):
+        sub = df[df["algorithm"] == algo]
+        peak = sub.loc[sub["accuracy"].idxmax()]
+        col.metric(algo, f"{late_mean(sub):.2f}%",
+                   delta=f"Peak {peak['accuracy']:.2f}% at round {int(peak['round'])}", delta_color="off")
+    st.caption("Mean accuracy over the last 10 checkpoints (rounds 105 to 150).")
 
     st.markdown("---")
 
@@ -502,7 +502,7 @@ def page_noniid(data):
         else:
             best = sub["accuracy"].max()
             best_rnd = int(sub.loc[sub["accuracy"].idxmax(), "round"])
-            late = sub.sort_values("round")["accuracy"].tail(10).mean()
+            late = late_mean(sub)
             cols[i].metric(algo, f"{late:.2f}%", delta=f"Peak {best:.2f}% at round {best_rnd}", delta_color="off")
 
     st.markdown("---")
@@ -528,9 +528,9 @@ def page_noniid(data):
         st.plotly_chart(fig, width="stretch")
 
     with tab_compare:
-        # Best accuracy per algo per alpha
+        # Late-round accuracy per algo per alpha
         agg = df.groupby(["algorithm", "alpha"]).agg(
-            best_acc=("accuracy", "max"),
+            late_acc=("accuracy", lambda s: s.tail(10).mean()),
             std_acc=("accuracy", "std"),
             worst_acc=("accuracy", "min"),
         ).reset_index()
@@ -542,16 +542,16 @@ def page_noniid(data):
             for algo in ALGO_ORDER:
                 sub = agg[agg["algorithm"] == algo].sort_values("alpha", ascending=False)
                 fig.add_trace(go.Scatter(
-                    x=sub["alpha"].astype(str), y=sub["best_acc"],
+                    x=sub["alpha"].astype(str), y=sub["late_acc"],
                     name=algo, mode="lines+markers",
                     line=dict(color=COLORS[algo], width=2.5),
                     marker=dict(size=8),
-                    hovertemplate=f"{algo}<br>α=%{{x}}<br>Best: %{{y:.2f}}%<extra></extra>",
+                    hovertemplate=f"{algo}<br>α=%{{x}}<br>Late-round mean: %{{y:.2f}}%<extra></extra>",
                 ))
             fig.update_layout(
-                title="Best Accuracy vs Alpha",
+                title="Late-round Accuracy vs Alpha",
                 xaxis_title="Alpha",
-                yaxis_title="Best Accuracy (%)",
+                yaxis_title="Accuracy, mean of last 10 checkpoints (%)",
             )
             apply_chart_theme(fig, height=400)
             st.plotly_chart(fig, width="stretch")
@@ -628,7 +628,7 @@ def page_dp(data):
         if sub.empty:
             cols[i].metric(algo, "—")
         else:
-            late = sub.sort_values("round")["accuracy"].tail(10).mean()
+            late = late_mean(sub)
             cols[i].metric(algo, f"{late:.2f}%")
 
     st.markdown("---")
@@ -727,21 +727,21 @@ def page_comparison(data):
 
     st.markdown("---")
 
-    # Gather best FL accuracies
+    # Late-round FL accuracies
     df_base = data["baseline"]
-    fl_best = {}
+    fl_late = {}
     for algo in ALGO_ORDER:
         sub = df_base[df_base["algorithm"] == algo]
         if not sub.empty:
-            fl_best[algo] = sub["accuracy"].max()
+            fl_late[algo] = late_mean(sub)
 
     centralized = {"RandomForest": 90.0867, "XGBoost": 90.1158}
 
     # Metrics row
     c1, c2, c3 = st.columns(3)
     xgb_val = centralized["XGBoost"]
-    best_fl_name = max(fl_best, key=fl_best.get)
-    best_fl_val = fl_best[best_fl_name]
+    best_fl_name = max(fl_late, key=fl_late.get)
+    best_fl_val = fl_late[best_fl_name]
     gap = xgb_val - best_fl_val
 
     c1.metric("Best Federated", f"{best_fl_val:.2f}%", delta=best_fl_name, delta_color="off")
@@ -751,8 +751,8 @@ def page_comparison(data):
     st.markdown("---")
 
     # Bar chart
-    all_models = list(fl_best.keys()) + list(centralized.keys())
-    all_accs = list(fl_best.values()) + list(centralized.values())
+    all_models = list(fl_late.keys()) + list(centralized.keys())
+    all_accs = list(fl_late.values()) + list(centralized.values())
     bar_colors = [COLORS.get(m, "#9467bd") for m in all_models]
     # Give centralized models a distinct neutral color
     bar_colors[-2] = "#8E8E93"  # RF — gray
@@ -768,7 +768,7 @@ def page_comparison(data):
         hovertemplate="%{x}<br>Accuracy: %{y:.2f}%<extra></extra>",
     ))
     fig.update_layout(
-        title="Best Accuracy Comparison",
+        title="Accuracy Comparison (FL: mean of last 10 checkpoints)",
         xaxis_title="",
         yaxis_title="Accuracy (%)",
         yaxis_range=[86, 92],
@@ -808,10 +808,9 @@ def page_comparison(data):
     with col_b:
         st.markdown("### Key Takeaway")
         st.markdown(
-            "Centralized models outperform federated ones by only **~0.8%** in accuracy, "
+            "Centralized models outperform federated ones by about **1.2 to 1.4 points** in accuracy, "
             "while federated learning preserves data locality — no raw data leaves the client device. "
-            "This small performance gap makes FL a viable choice for "
-            "privacy-sensitive network intrusion detection deployments."
+            "This is a single-seed simulation on one dataset."
         )
         st.markdown("")
         st.markdown(
