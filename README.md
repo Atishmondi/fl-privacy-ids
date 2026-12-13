@@ -91,7 +91,7 @@ Dependency pinning and a verified fresh-install workflow remain to be completed.
 
 - **ε is per round, not a whole-run budget.** The accountant restarts each time a client trains. The totals above are RDP upper bounds for a client that joins 75 of the 150 rounds.
 - One seed per setting, so small gaps and algorithm rankings may be chance.
-- The interaction between FedProx regularization and Opacus per-sample gradients still needs correction and verification, so treat the FedProx privacy results with caution.
+- **With DP on, FedProx currently trains the same way as FedAvg.** Opacus uses per-sample gradients, which do not include the proximal term, so the term has no effect. The gaps between those two rows (up to 1.9 points) are therefore run-to-run variation, about as large as the differences between privacy settings.
 - The even-data baseline and non-IID runs used AdamW; the DP runs, including "none", used Adam. FedNova used SGD throughout.
 - Non-IID splits now require at least 64 samples per client with no overlap. α = 0.1 was dropped because no split met that.
 - Preprocessing and checkpoint selection need an independent validation protocol, followed by repeated-seed experiments.
