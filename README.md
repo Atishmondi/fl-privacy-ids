@@ -4,7 +4,7 @@
 
 [![Watch the FL-Privacy-IDS demo](docs/demo-preview.jpg)](https://github.com/user-attachments/assets/f11108d5-841f-4d28-b001-1c22955056af)
 
-*38-second walkthrough: simulated local training, four algorithm variants, and recorded experiment curves. The training animation is illustrative; the charts use saved experiment data.*
+*38-second walkthrough: simulated local training, four algorithm variants, and recorded experiment curves. The training animation is illustrative; the charts use saved experiment data from before the December 2026 reruns, so they differ from the results below.*
 
 ## About the project
 
@@ -28,6 +28,37 @@ The project combines training scripts, round-by-round metric tracking, and a Str
 - Interactive exploration of saved runs.
 
 **Stack:** Python · PyTorch · Opacus · scikit-learn · pandas · Streamlit · Plotly
+
+## Results
+
+150 rounds, 10 of 20 clients per round, 5 local epochs, binary labels (normal / attack). One run per setting, seed 42.
+
+Scores below are **mean test accuracy over the last 10 logged checkpoints (rounds 105 to 150)**, not the best round. The best round would be picked on the test set, which flatters unstable runs.
+
+**Uneven data** (Dirichlet α, smaller = more uneven; range over those checkpoints in brackets)
+
+| | Even data | α = 1.0 | α = 0.5 | α = 0.3 |
+|---|---|---|---|---|
+| FedAvg | 88.7 | 89.0 (88.1–89.9) | 89.5 (87.6–90.9) | 88.9 (85.8–92.5) |
+| FedProx | 88.9 | 88.9 (87.8–90.0) | 89.4 (85.7–91.2) | 91.0 (85.3–93.0) |
+| FedOpt | 88.7 | 89.0 (87.9–90.2) | 89.1 (87.5–90.3) | 90.4 (88.0–92.4) |
+| FedNova | 88.9 | 88.6 (86.0–90.9) | 86.6 (78.1–93.1) | 88.8 (82.7–92.6) |
+
+Uneven data mainly makes training less stable from round to round.
+
+**Differential privacy** (even data, δ = 1e-5, clipping norm 1.0)
+
+| Per-round ε | none | 10 | 1 | 0.5 | 0.1 |
+|---|---|---|---|---|---|
+| Approx. total ε per client | – | 106 | 11 | 5.6 | 0.92 |
+| FedAvg | 88.8 | 87.6 | 87.1 | 87.6 | 88.3 |
+| FedProx | 89.0 | 87.0 | 87.2 | 87.3 | 86.4 |
+| FedOpt | 88.9 | 87.2 | 87.3 | 87.2 | 86.9 |
+| FedNova | 88.9 | 87.3 | 87.9 | 87.6 | 87.4 |
+
+Turning DP on costs about 0.5 to 2.6 points. Stricter settings show no steady extra cost; the cause is not established.
+
+Centralized references: Random Forest 90.09, XGBoost 90.12.
 
 ## Repository guide
 
@@ -58,9 +89,11 @@ Dependency pinning and a verified fresh-install workflow remain to be completed.
 
 **Research prototype. The saved results are exploratory and do not establish a validated privacy guarantee or a definitive algorithm ranking.**
 
-- Privacy accounting needs composition across repeated client participation; reported local-session epsilon values are not a whole-run privacy budget.
-- The DP wrapper's optimizer handling and the interaction between FedProx regularization and per-sample gradients need correction and verification.
-- Non-IID partitioning needs stronger checks for overlapping samples and clients with no usable training batches.
+- **ε is per round, not a whole-run budget.** The accountant restarts each time a client trains. The totals above are RDP upper bounds for a client that joins 75 of the 150 rounds.
+- One seed per setting, so small gaps and algorithm rankings may be chance.
+- **With DP on, FedProx currently trains the same way as FedAvg.** Opacus uses per-sample gradients, which do not include the proximal term, so the term has no effect. The gaps between those two rows (up to 1.9 points) are therefore run-to-run variation, about as large as the differences between privacy settings.
+- The even-data baseline and non-IID runs used AdamW; the DP runs, including "none", used Adam. FedNova used SGD throughout.
+- Non-IID splits now require at least 64 samples per client with no overlap. α = 0.1 was dropped because no split met that.
 - Preprocessing and checkpoint selection need an independent validation protocol, followed by repeated-seed experiments.
 - Algorithm implementations and experiment settings need further consistency checks before comparison with published benchmarks.
 

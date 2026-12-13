@@ -180,7 +180,7 @@ class ResultTracker:
             "best_composite"    : best["composite"],
             "best_round"        : best["round"],
             "convergence_round" : self.get_convergence_round(),
-            "total_rounds"      : len(self.history),
+            "total_rounds"      : self.history[-1]["round"],
         }
 
 
