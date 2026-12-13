@@ -2,7 +2,7 @@
 run_noniid.py — FL-Privacy-IDS
 Experiment 2: Non-IID data distribution analysis
 Tests all 4 algorithms under Dirichlet non-IID splits
-with alpha = 1.0, 0.5, 0.1
+with alpha = 1.0, 0.5, 0.3
 """
 
 import sys
@@ -20,7 +20,7 @@ from src.fl_algorithms.fednova import run_fednova
 NUM_ROUNDS        = 150
 CLIENTS_PER_ROUND = 10
 LOCAL_EPOCHS      = 5
-ALPHA_VALUES      = [1.0, 0.5, 0.1]  # high → low (easy → hard)
+ALPHA_VALUES      = [1.0, 0.5, 0.3]  # high → low (easy → hard)
 
 
 def run_all_algorithms(client_loaders, test_loader, input_dim, alpha):
